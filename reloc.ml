@@ -694,19 +694,25 @@ let patch_output filename =
    Collect such cases in "imported".
 *)
 let needed imported defined resolve_alias resolve_alternate obj =
-  let rec normalize name =
-    try
-      let r = resolve_alias name in
-      if r <> name then normalize r else r
-    with Not_found ->
-      (* Fall back to alternate name if and only if name was not found.
-         https://devblogs.microsoft.com/oldnewthing/20200731-00/?p=104024 *)
+  (* Cycle detection: alias/alternatename chains can be circular (observed in
+     arm64 CRT import libraries), which would otherwise recurse forever. *)
+  let rec normalize visited name =
+    if StrSet.mem name visited then name
+    else
+      let visited = StrSet.add name visited in
       try
-        let r = resolve_alternate name in
-        if r <> name then normalize r else r
+        let r = resolve_alias name in
+        if r <> name then normalize visited r else r
       with Not_found ->
-        name
+        (* Fall back to alternate name if and only if name was not found.
+           https://devblogs.microsoft.com/oldnewthing/20200731-00/?p=104024 *)
+        try
+          let r = resolve_alternate name in
+          if r <> name then normalize visited r else r
+        with Not_found ->
+          name
   in
+  let normalize = normalize StrSet.empty in
   let normalize_imp name =
     match check_prefix "__imp_" name with
     | Some s when not (StrSet.mem name defined) ->
