@@ -698,13 +698,20 @@ let needed imported defined resolve_alias resolve_alternate obj =
      arm64 CRT import libraries), which would otherwise recurse forever. *)
   let rec normalize visited name =
     if StrSet.mem name visited then name
+    else if StrSet.mem name defined then name
     else
       let visited = StrSet.add name visited in
       try
         let r = resolve_alias name in
         if r <> name then normalize visited r else r
       with Not_found ->
-        (* Fall back to alternate name if and only if name was not found.
+        (* Fall back to alternate name if and only if the symbol is not
+           defined anywhere: both aliases (COFF weak externals) and
+           alternatenames are fallbacks for unresolvable symbols, not
+           unconditional redirections. This matters on arm64, where the
+           CRT import libraries carry /alternatename chains into
+           ARM64EC-only #foo symbols that must not trigger in a pure
+           arm64 link.
            https://devblogs.microsoft.com/oldnewthing/20200731-00/?p=104024 *)
         try
           let r = resolve_alternate name in
